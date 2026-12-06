@@ -400,13 +400,12 @@ def _instruction_availability(
 
 
 def _generated_instructions(
-    mcp: FastMCP,
-    config: ServerConfig,
     builder: InstructionsBuilder,
     prefix: str,
+    exposed: frozenset[str],
+    registered: frozenset[str],
 ) -> str:
     """Build, render, and budget the non-legacy instruction path."""
-    exposed, registered = _instruction_availability(mcp, config, builder)
     routing = env(prefix, "INSTANCE_DESCRIPTION") or ""
     policy = env(prefix, "INSTRUCTIONS_EXTRA") or ""
     operator_snippets = _operator_snippets(builder, routing, policy)
@@ -433,9 +432,11 @@ def finalize_instructions(
     are separately out of scope because one static instruction string cannot
     vary by request.
 
-    If ``{P}_INSTRUCTIONS`` is set (non-whitespace), the numbered steps below
-    are skipped entirely and its value is used verbatim — no identity
-    requirement, no pruning. The numbered list describes the non-legacy path.
+    If ``{P}_INSTRUCTIONS`` is set (non-whitespace), its value is used
+    verbatim — no identity requirement, no pruning — and the numbered steps
+    below describe the non-legacy path, except that on the legacy path step 2
+    still runs when skills are registered, step 7 still serves them, and
+    step 8 always runs.
 
     Order of operations:
 
@@ -452,7 +453,9 @@ def finalize_instructions(
        whether it was operator-hidden or never registered
     5. serialise by semantic role then insertion order, blank-line separated
     6. measure generated and final UTF-16 units and warn above known budgets
-    7. set ``mcp.instructions``, cache, freeze the builder
+    7. serve every registered skill whose ``requires-tools`` are all exposed;
+       see :func:`~fastmcp_pvl_core._skills.register_skills`
+    8. set ``mcp.instructions``, cache, freeze the builder
 
     A second call returns the cached string without re-reading env or
     logging.
@@ -479,12 +482,20 @@ def finalize_instructions(
     prefix = env_prefix.rstrip("_")
     legacy = env(prefix, "INSTRUCTIONS") or ""
 
+    from ._skills import _registered_skills, _serve_visible_skills
+
+    exposed = registered = frozenset[str]()
     if legacy:
         routing = env(prefix, "INSTANCE_DESCRIPTION") or ""
         policy = env(prefix, "INSTRUCTIONS_EXTRA") or ""
         text = _legacy_instructions(prefix, legacy, routing, policy)
+        if _registered_skills(mcp):
+            exposed = effective_tool_names(mcp, config)
+            registered = registered_tool_names(mcp)
     else:
-        text = _generated_instructions(mcp, config, builder, prefix)
+        exposed, registered = _instruction_availability(mcp, config, builder)
+        text = _generated_instructions(builder, prefix, exposed, registered)
+    _serve_visible_skills(mcp, exposed, registered)
 
     mcp.instructions = text
     builder._result = text

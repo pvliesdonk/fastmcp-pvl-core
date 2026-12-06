@@ -18,7 +18,10 @@ dependencies = [
   # of that whole failure class (ADR 0002 §4.4, revised).
   # ``configure_task_backend`` registers the extension, so a consumer that
   # calls it (the template does) never sees the startup failure.
-  "fastmcp[tasks]>=4,<5",
+  # 4.2.0 is the first release with SkillsDirectoryProvider /
+  # SkillCatalogProvider (register_skills); 4.2.2 is the first whose skills
+  # extension accepts server-level transforms, which tool visibility is.
+  "fastmcp[tasks]>=4.2.2,<5",
   # httpx is used by the remote-auth provider (`_auth.py`) to fetch the
   # OIDC discovery document at startup. Kept as a hard dependency; the
   # `remote-auth` extra is retained as a backwards-compat no-op.

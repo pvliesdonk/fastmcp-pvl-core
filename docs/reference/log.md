@@ -6,6 +6,17 @@ description: One entry per research pass, newest first.
 
 # Research log
 
+## 2026-12-06
+
+Wrote `fastmcp-skills.md` for #698 (serving agent skills over MCP). Read
+`fastmcp/skills/` in fastmcp-slim 4.2.7, compared the 4.2.0, 4.2.1 and 4.2.2
+wheels, and read the Agent Skills specification and Claude Code's MCP page.
+The comparison found why the floor is 4.2.2, not 4.2.0: the skills extension
+in 4.2.0 and 4.2.1 refuses any server with server-level transforms, which tool
+visibility is. The specification types `metadata` values as strings, which is
+why `requires-tools` is one whitespace-separated string. Not covered: other
+clients' skill support.
+
 ## 2026-10-02
 
 Wrote `mcp-protocol-era-identity.md` for #419 (protocol revision and client

@@ -82,6 +82,7 @@ from ._server_info import (
     UpstreamResult,
     register_server_info_tool,
 )
+from ._skills import register_skills
 from ._subject import get_claims, get_current_auth_mode, get_subject
 from ._tasks import configure_task_backend
 from ._tool_boundary import is_tool_boundary, tool_boundary
@@ -199,6 +200,7 @@ __all__ = [
     "register_job_tools",
     "register_long_running_tool",
     "register_server_info_tool",
+    "register_skills",
     "register_tool_icons",
     "register_transfer_routes",
     "resolve_auth_mode",
