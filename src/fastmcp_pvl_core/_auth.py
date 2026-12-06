@@ -9,21 +9,18 @@ Six modes: ``none``, ``bearer-single``, ``bearer-mapped``, ``remote``,
 from __future__ import annotations
 
 import logging
-import sys
+import tomllib
 from collections.abc import Iterable
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Final, Literal, TypeGuard, cast
-
-if sys.version_info >= (3, 11):
-    from typing import assert_never
-
-    import tomllib
-else:  # pragma: no cover - fallback for Python 3.10
-    # ``import-not-found`` covers CI rows where ``tomli`` is excluded by
-    # the marker (3.11+); ``unused-ignore`` covers local 3.10 envs where
-    # ``tomli`` is installed and the ignore would otherwise be flagged.
-    import tomli as tomllib  # type: ignore[import-not-found,unused-ignore]
-    from typing_extensions import assert_never
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Final,
+    Literal,
+    TypeGuard,
+    assert_never,
+    cast,
+)
 
 from ._config import ServerConfig
 from ._errors import ConfigurationError

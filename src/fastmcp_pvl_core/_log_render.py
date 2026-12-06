@@ -52,7 +52,7 @@ import json
 import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import TypeVar
 
 from ._log_grammar import parse_log_template
@@ -409,7 +409,7 @@ class JsonFormatter(logging.Formatter):
     def _prefix(self, record: logging.LogRecord) -> dict[str, object]:
         """``ts``/``level``/``logger`` — always present, always first."""
         return {
-            "ts": datetime.fromtimestamp(record.created, tz=timezone.utc).isoformat(),
+            "ts": datetime.fromtimestamp(record.created, tz=UTC).isoformat(),
             "level": record.levelname,
             "logger": record.name,
         }

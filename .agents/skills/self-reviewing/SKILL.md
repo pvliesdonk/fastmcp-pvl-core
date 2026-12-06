@@ -80,7 +80,7 @@ sees — never "since my last push".
   Read committed content at its revision (`git show <rev>:<path>`), not
   from the working tree.
 - **Don't reproduce CI.** CI already runs `ruff check`, `ruff format
-  --check`, `mypy src/`, the pytest suite on Python 3.10 through 3.14, and
+  --check`, `mypy src/`, the pytest suite on Python 3.11 through 3.14, and
   CodeQL. Report nothing those checks catch and re-run none of them; read
   their results instead. Version-dependent behaviour is the exception
   worth one targeted run: local runs use one interpreter, CI uses five.
