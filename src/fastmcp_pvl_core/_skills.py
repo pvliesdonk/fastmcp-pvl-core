@@ -21,9 +21,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fastmcp.skills import Skill
+from fastmcp.skills.provider import SkillCatalogProvider
 
 from ._errors import ConfigurationError
 from ._instructions import instructions_for
+from ._visibility import _drop_reason
 
 if TYPE_CHECKING:
     from fastmcp import FastMCP
@@ -116,3 +118,33 @@ def register_skills(mcp: FastMCP, root: str | os.PathLike[str]) -> None:
 def _registered_skills(mcp: FastMCP) -> tuple[_RegisteredSkill, ...]:
     """Return the skills recorded on *mcp*, in registration order."""
     return tuple(_registry.get(mcp, ()))
+
+
+def _serve_visible_skills(
+    mcp: FastMCP, exposed: frozenset[str], registered: frozenset[str]
+) -> None:
+    """Serve every registered skill whose required tools are all exposed.
+
+    A skill with any required tool missing is not served, and one
+    ``DEBUG`` line says why. The skills provider is added only when at
+    least one skill is visible, so a server with none advertises no skills
+    extension.
+
+    Args:
+        mcp: The server to add the provider to.
+        exposed: Tool names a client can call.
+        registered: Tool names registered on the server, exposed or not.
+    """
+    visible: list[Skill] = []
+    for item in _registered_skills(mcp):
+        missing = item.requires_tools - exposed
+        if missing:
+            logger.debug(
+                "skill_hidden name=%s reason=%s",
+                item.skill.name,
+                _drop_reason(missing, registered),
+            )
+        else:
+            visible.append(item.skill)
+    if visible:
+        mcp.add_provider(SkillCatalogProvider(visible))

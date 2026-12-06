@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
 from pathlib import Path
 
 import pytest
-from fastmcp import FastMCP
+from fastmcp import Client, FastMCP
+from fastmcp.exceptions import MCPError
+from fastmcp.skills import SkillsClientExtension
 
 from fastmcp_pvl_core import (
     ConfigurationError,
     ServerConfig,
+    apply_tool_visibility,
     finalize_instructions,
     instructions_for,
 )
@@ -75,7 +80,7 @@ def test_requires_tools_list_is_rejected(tmp_path: Path) -> None:
 
 def test_requires_tools_empty_is_rejected(tmp_path: Path) -> None:
     _write_skill(tmp_path, "guide", requires="   ")
-    with pytest.raises(ConfigurationError, match="guide"):
+    with pytest.raises(ConfigurationError, match="guide.*requires-tools"):
         register_skills(FastMCP("t"), tmp_path)
 
 
@@ -83,7 +88,7 @@ def test_invalid_folder_raises_configuration_error(tmp_path: Path) -> None:
     folder = _write_skill(tmp_path, "guide")
     text = (folder / "SKILL.md").read_text().replace("name: guide", "name: other")
     (folder / "SKILL.md").write_text(text)
-    with pytest.raises(ConfigurationError, match="guide"):
+    with pytest.raises(ConfigurationError, match="guide.*other"):
         register_skills(FastMCP("t"), tmp_path)
 
 
@@ -103,3 +108,146 @@ def test_register_after_finalize_raises(tmp_path: Path) -> None:
     finalize_instructions(mcp, ServerConfig(), env_prefix="PROBE")
     with pytest.raises(RuntimeError, match="finalize"):
         register_skills(mcp, tmp_path)
+
+
+_EXTENSION = "io.modelcontextprotocol/skills"
+
+
+def _probe(
+    root: Path,
+    *,
+    extra: str | None = None,
+    config: ServerConfig | None = None,
+    hide_tag: str | None = None,
+    finalize: bool = True,
+) -> FastMCP:
+    """Build a probe server with tools a (alpha) and b (beta) and three skills."""
+    for name, requires in (("free", None), ("needs-a", "a"), ("needs-ab", "a b")):
+        _write_skill(root, name, requires=requires)
+    if extra is not None:
+        _write_skill(root, f"needs-{extra}", requires=extra)
+    mcp = FastMCP("probe")
+
+    @mcp.tool(tags={"alpha"})
+    def a() -> str:
+        return "a"
+
+    @mcp.tool(tags={"beta"})
+    def b() -> str:
+        return "b"
+
+    instructions_for(mcp).identity("probe", "Probe server")
+    register_skills(mcp, root)
+    cfg = config or ServerConfig()
+    if hide_tag:
+        mcp.disable(tags={hide_tag})
+    apply_tool_visibility(mcp, cfg)
+    if finalize:
+        finalize_instructions(mcp, cfg, env_prefix="PROBE")
+    return mcp
+
+
+async def _names(mcp: FastMCP) -> list[str]:
+    async with Client(mcp, extensions=[SkillsClientExtension()]) as client:
+        return sorted(s.frontmatter.name for s in await client.list_skills())
+
+
+def _served(mcp: FastMCP) -> list[str]:
+    return asyncio.run(_names(mcp))
+
+
+def test_all_tools_exposed_serves_every_skill(tmp_path: Path) -> None:
+    mcp = _probe(tmp_path)
+    assert _served(mcp) == ["free", "needs-a", "needs-ab"]
+
+    async def read() -> bytes:
+        async with Client(mcp, extensions=[SkillsClientExtension()]) as client:
+            return (await client.read_skill("skill://free/SKILL.md")).files["SKILL.md"]
+
+    assert asyncio.run(read()) == (tmp_path / "free" / "SKILL.md").read_bytes()
+
+
+def test_tag_hidden_tool_hides_its_skills(tmp_path: Path) -> None:
+    mcp = _probe(tmp_path, hide_tag="beta")
+    assert _served(mcp) == ["free", "needs-a"]
+
+    async def probe() -> list[str]:
+        uris = []
+        async with Client(mcp, extensions=[SkillsClientExtension()]) as client:
+            with pytest.raises(MCPError):
+                await client.get_skill("skill://needs-ab/SKILL.md")
+        async with Client(mcp) as client:
+            uris = [str(r.uri) for r in await client.list_resources()]
+            with pytest.raises(MCPError):
+                await client.read_resource("skill://needs-ab/SKILL.md")
+        return uris
+
+    assert not [u for u in asyncio.run(probe()) if u.startswith("skill://needs-ab/")]
+
+
+def test_operator_deny_hides_skill(tmp_path: Path) -> None:
+    mcp = _probe(tmp_path, config=ServerConfig(tools_deny=("a",)))
+    assert _served(mcp) == ["free"]
+
+
+def test_unregistered_tool_hides_skill_and_logs_reason(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.DEBUG, "fastmcp_pvl_core"):
+        mcp = _probe(tmp_path, extra="zz")
+    assert "needs-zz" not in _served(mcp)
+    assert any(
+        "skill_hidden name=needs-zz" in r.getMessage()
+        and "not registered on this server: zz" in r.getMessage()
+        for r in caplog.records
+    )
+
+
+def test_no_visible_skill_advertises_no_extension(tmp_path: Path) -> None:
+    root = tmp_path
+    _write_skill(root, "needs-zz", requires="zz")
+    mcp = FastMCP("probe")
+    instructions_for(mcp).identity("probe", "Probe server")
+    register_skills(mcp, root)
+    finalize_instructions(mcp, ServerConfig(), env_prefix="PROBE")
+
+    async def caps() -> object:
+        async with Client(mcp) as client:
+            return (
+                client.server_capabilities.extensions
+                if client.server_capabilities
+                else None
+            )
+
+    assert _EXTENSION not in (asyncio.run(caps()) or {})
+
+
+def test_visible_skill_advertises_extension(tmp_path: Path) -> None:
+    mcp = _probe(tmp_path)
+
+    async def caps() -> object:
+        async with Client(mcp, extensions=[SkillsClientExtension()]) as client:
+            return (
+                client.server_capabilities.extensions
+                if client.server_capabilities
+                else None
+            )
+
+    assert _EXTENSION in (asyncio.run(caps()) or {})
+
+
+def test_legacy_instructions_path_still_gates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PROBE_INSTRUCTIONS", "legacy text")
+    mcp = _probe(tmp_path, hide_tag="beta")
+    assert mcp.instructions == "legacy text"
+    assert _served(mcp) == ["free", "needs-a"]
+
+
+def test_finalize_twice_serves_once(tmp_path: Path) -> None:
+    mcp = _probe(tmp_path)
+    count = len(mcp.providers)
+    finalize_instructions(mcp, ServerConfig(), env_prefix="PROBE")
+    assert len(mcp.providers) == count
+    assert _served(mcp) == ["free", "needs-a", "needs-ab"]
