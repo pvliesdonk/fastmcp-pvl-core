@@ -268,3 +268,10 @@ def test_legacy_path_without_skills_does_not_enumerate(
     mcp = FastMCP("probe")
     config = ServerConfig(tools_allow=("a",), tools_deny=("b",))
     assert finalize_instructions(mcp, config, env_prefix="PROBE") == "legacy text"
+
+
+def test_register_skills_is_public_surface() -> None:
+    import fastmcp_pvl_core
+
+    assert fastmcp_pvl_core.__all__.count("register_skills") == 1
+    assert fastmcp_pvl_core.register_skills is register_skills
