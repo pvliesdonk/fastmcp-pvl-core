@@ -185,9 +185,17 @@ def test_tag_hidden_tool_hides_its_skills(tmp_path: Path) -> None:
     assert not [u for u in asyncio.run(probe()) if u.startswith("skill://needs-ab/")]
 
 
-def test_operator_deny_hides_skill(tmp_path: Path) -> None:
-    mcp = _probe(tmp_path, config=ServerConfig(tools_deny=("a",)))
+def test_operator_deny_hides_skill(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.DEBUG, "fastmcp_pvl_core"):
+        mcp = _probe(tmp_path, config=ServerConfig(tools_deny=("a",)))
     assert _served(mcp) == ["free"]
+    assert any(
+        "skill_hidden name=needs-a operator_hidden=a not_registered=none"
+        in r.getMessage()
+        for r in caplog.records
+    )
 
 
 def test_unregistered_tool_hides_skill_and_logs_reason(
@@ -197,8 +205,8 @@ def test_unregistered_tool_hides_skill_and_logs_reason(
         mcp = _probe(tmp_path, extra="zz")
     assert "needs-zz" not in _served(mcp)
     assert any(
-        "skill_hidden name=needs-zz" in r.getMessage()
-        and "not registered on this server: zz" in r.getMessage()
+        "skill_hidden name=needs-zz operator_hidden=none not_registered=zz"
+        in r.getMessage()
         for r in caplog.records
     )
 
@@ -251,3 +259,12 @@ def test_finalize_twice_serves_once(tmp_path: Path) -> None:
     finalize_instructions(mcp, ServerConfig(), env_prefix="PROBE")
     assert len(mcp.providers) == count
     assert _served(mcp) == ["free", "needs-a", "needs-ab"]
+
+
+def test_legacy_path_without_skills_does_not_enumerate(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("PROBE_INSTRUCTIONS", "legacy text")
+    mcp = FastMCP("probe")
+    config = ServerConfig(tools_allow=("a",), tools_deny=("b",))
+    assert finalize_instructions(mcp, config, env_prefix="PROBE") == "legacy text"

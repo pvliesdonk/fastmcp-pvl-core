@@ -25,7 +25,6 @@ from fastmcp.skills.provider import SkillCatalogProvider
 
 from ._errors import ConfigurationError
 from ._instructions import instructions_for
-from ._visibility import _drop_reason
 
 if TYPE_CHECKING:
     from fastmcp import FastMCP
@@ -126,9 +125,9 @@ def _serve_visible_skills(
     """Serve every registered skill whose required tools are all exposed.
 
     A skill with any required tool missing is not served, and one
-    ``DEBUG`` line says why. The skills provider is added only when at
-    least one skill is visible, so a server with none advertises no skills
-    extension.
+    ``DEBUG`` line names the operator-hidden and the unregistered tools. The
+    skills provider is added only when at least one skill is visible, so a
+    server with none advertises no skills extension.
 
     Args:
         mcp: The server to add the provider to.
@@ -140,9 +139,10 @@ def _serve_visible_skills(
         missing = item.requires_tools - exposed
         if missing:
             logger.debug(
-                "skill_hidden name=%s reason=%s",
+                "skill_hidden name=%s operator_hidden=%s not_registered=%s",
                 item.skill.name,
-                _drop_reason(missing, registered),
+                ",".join(sorted(missing & registered)) or "none",
+                ",".join(sorted(missing - registered)) or "none",
             )
         else:
             visible.append(item.skill)

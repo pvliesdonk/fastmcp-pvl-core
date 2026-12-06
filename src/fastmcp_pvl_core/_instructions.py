@@ -381,8 +381,6 @@ def _instruction_availability(
 
 
 def _generated_instructions(
-    mcp: FastMCP,
-    config: ServerConfig,
     builder: InstructionsBuilder,
     prefix: str,
     exposed: frozenset[str],
@@ -476,9 +474,7 @@ def finalize_instructions(
             registered = registered_tool_names(mcp)
     else:
         exposed, registered = _instruction_availability(mcp, config, builder)
-        text = _generated_instructions(
-            mcp, config, builder, prefix, exposed, registered
-        )
+        text = _generated_instructions(builder, prefix, exposed, registered)
     _serve_visible_skills(mcp, exposed, registered)
 
     mcp.instructions = text
