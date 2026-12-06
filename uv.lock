@@ -972,7 +972,7 @@ tasks = [
 
 [[package]]
 name = "fastmcp-pvl-core"
-version = "10.3.0"
+version = "10.4.0"
 source = { editable = "." }
 dependencies = [
     { name = "fastmcp", extra = ["tasks"] },
