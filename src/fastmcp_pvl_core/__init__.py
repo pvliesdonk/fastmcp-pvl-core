@@ -110,7 +110,7 @@ from ._transfer import (
 )
 from ._visibility import apply_tool_visibility
 
-__version__ = "10.3.0"  # PSR overrides at build time
+__version__ = "10.4.0"  # PSR overrides at build time
 
 __all__ = [
     "AuthMode",
