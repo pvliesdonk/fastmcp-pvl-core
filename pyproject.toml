@@ -9,7 +9,7 @@ description = "Shared FastMCP infrastructure: auth, middleware, logging, server-
 readme = "README.md"
 license = {text = "MIT"}
 authors = [{name = "Peter van Liesdonk", email = "peter@liesdonk.nl"}]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
   # The [tasks] extra (fastmcp-tasks + pydocket) is a deliberate base
   # dependency, not an optional extra: nearly every family server carries
@@ -40,14 +40,6 @@ dependencies = [
   # `STARTUP_FAILURE` moved to `uvicorn.config` (0.50.0), which
   # `_run_server` imports it from.
   "uvicorn>=0.50",
-  # tomli is the 3.10 backport of stdlib tomllib (3.11+); the bearer
-  # tokens-file loader uses it transparently via a sys.version_info
-  # gate. Drop this dep once ``requires-python`` is bumped to >=3.11.
-  "tomli>=2.0; python_version < '3.11'",
-  # typing_extensions provides ``assert_never`` on 3.10 (stdlib has it
-  # only in 3.11+). Same sys.version_info gate as tomli; drop alongside
-  # when ``requires-python`` is bumped to >=3.11.
-  "typing_extensions>=4.7; python_version < '3.11'",
 ]
 
 [project.optional-dependencies]
@@ -89,7 +81,7 @@ packages = ["src/fastmcp_pvl_core"]
 
 [tool.ruff]
 line-length = 88
-target-version = "py310"
+target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "N", "D"]
@@ -102,7 +94,7 @@ ignore = ["D203", "D213"]
 convention = "google"
 
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.11"
 strict = true
 warn_return_any = true
 warn_unused_ignores = true
@@ -121,7 +113,7 @@ relative_files = true
 [tool.pyright]
 venvPath = "."
 venv = ".venv"
-pythonVersion = "3.10"
+pythonVersion = "3.11"
 include = ["src", "tests"]
 
 [tool.semantic_release]
