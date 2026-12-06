@@ -40,6 +40,13 @@ class TestRegisterServerInfoTool:
                 "version": None,
                 "client": None,
             },
+            # Only get_server_info is registered, and it is read-only.
+            "deployment": {
+                "read_only": True,
+                "hidden_tags": [],
+                "hidden_tools": [],
+                "operator_hidden_tools": [],
+            },
         }
 
     async def test_no_upstream_block_when_provider_omitted(self):
@@ -172,7 +179,7 @@ class TestRegisterServerInfoTool:
         assert len(records) == 1
         record = records[0]
         assert record.getMessage() == (
-            "server_info_upstream_lookup_failed error_type=RuntimeError "
+            "server_info_upstream_lookup_failed block=upstream error_type=RuntimeError "
             "error=GET https://upstream.example/api failed"
         )
         assert record.exc_info is None
@@ -357,3 +364,86 @@ async def test_protocol_block_reports_the_calling_connection(mode, version):
     assert protocol["version"] == version
     assert protocol["client"] == {"name": "probe client", "version": "9.9"}
     assert version in protocol["supported_versions"]
+
+
+class TestExtraBlocks:
+    async def test_blocks_follow_upstream_in_order(self):
+        async def sources():
+            return {"full_text": ["arxiv", "pmc"]}
+
+        mcp = FastMCP("t")
+        register_server_info_tool(
+            mcp,
+            server_version="1.0.0",
+            server_name="my-mcp",
+            upstream_version=lambda: "v1",
+            upstream_label="semantic_scholar",
+            extra_blocks={"sources": sources, "index": lambda: None},
+        )
+        payload = await _call(mcp)
+        assert list(payload)[-3:] == ["semantic_scholar", "sources", "index"]
+        assert payload["sources"] == {"full_text": ["arxiv", "pmc"]}
+        assert payload["index"] == {"version": None}
+
+    async def test_failing_block_does_not_affect_others(self, caplog):
+        def boom():
+            raise RuntimeError("no catalogue")
+
+        mcp = FastMCP("t")
+        register_server_info_tool(
+            mcp,
+            server_version="1.0.0",
+            server_name="my-mcp",
+            extra_blocks={"catalogue": boom, "cache": lambda: 3},
+        )
+        with caplog.at_level(logging.WARNING, logger="fastmcp_pvl_core._server_info"):
+            payload = await _call(mcp)
+        assert payload["catalogue"] == {"error": "no catalogue"}
+        assert payload["cache"] == {"version": "3"}
+        assert "upstream" not in payload
+        assert [r.getMessage() for r in caplog.records] == [
+            "server_info_upstream_lookup_failed block=catalogue "
+            "error_type=RuntimeError error=no catalogue"
+        ]
+
+    @pytest.mark.parametrize(
+        "key",
+        ["server_name", "server_version", "core_version", "protocol", "deployment"],
+    )
+    def test_reserved_key_rejected(self, key):
+        with pytest.raises(ValueError, match="extra_blocks key"):
+            register_server_info_tool(
+                FastMCP("t"),
+                server_version="1.0.0",
+                server_name="my-mcp",
+                extra_blocks={key: lambda: "x"},
+            )
+
+    def test_deployment_is_a_reserved_upstream_label(self):
+        with pytest.raises(ValueError, match="upstream_label 'deployment'"):
+            register_server_info_tool(
+                FastMCP("t"),
+                server_version="1.0.0",
+                server_name="my-mcp",
+                upstream_label="deployment",
+            )
+
+    def test_key_equal_to_active_upstream_label_rejected(self):
+        with pytest.raises(ValueError, match="conflicts with upstream_label"):
+            register_server_info_tool(
+                FastMCP("t"),
+                server_version="1.0.0",
+                server_name="my-mcp",
+                upstream_version=lambda: "v1",
+                extra_blocks={"upstream": lambda: "v2"},
+            )
+
+    async def test_key_equal_to_unused_upstream_label_allowed(self):
+        mcp = FastMCP("t")
+        register_server_info_tool(
+            mcp,
+            server_version="1.0.0",
+            server_name="my-mcp",
+            extra_blocks={"upstream": lambda: "v2"},
+        )
+        assert (await _call(mcp))["upstream"] == {"version": "v2"}
