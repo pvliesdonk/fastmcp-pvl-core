@@ -339,6 +339,73 @@ from fastmcp_pvl_core import apply_tool_visibility
 apply_tool_visibility(mcp, config)  # config: ServerConfig.from_env("MY_APP")
 ```
 
+### Server info (`get_server_info`)
+
+`register_server_info_tool` registers one read-only tool that reports the
+server's name and version, pvl-core's version, the MCP protocol revision and
+client of the calling connection, and what the deployment exposes:
+
+```json
+{
+  "server_name": "example-mcp",
+  "server_version": "2.1.0",
+  "core_version": "10.4.0",
+  "protocol": {"supported_versions": ["..."], "version": "2025-11-25", "client": null},
+  "deployment": {
+    "read_only": true,
+    "hidden_tags": ["group:import", "write"],
+    "hidden_tools": ["delete_note", "import_feed", "write_note"],
+    "operator_hidden_tools": ["import_feed"]
+  },
+  "catalogue": {"version": "4.2"},
+  "sources": {"full_text": ["arxiv", "pmc"]}
+}
+```
+
+The `deployment` block is computed on every call from the tools a client
+can see, using the listing instruction and skill gating read, so the block
+and the served skills never disagree about what is hidden. Every server gets
+it; there is nothing to configure.
+
+- `read_only` is `true` when every visible tool declares
+  `readOnlyHint: true`. A tool without annotations counts as one that may
+  write, as the MCP default says.
+- `hidden_tags` lists the tags none of whose tools is visible, so a group a
+  server disables by tag (`write` in read-only mode) shows up here, and so
+  does any other tag whose tools all went with it.
+- `hidden_tools` lists the registered tools a client cannot see, whatever
+  hid them. Tools only a mounted server provides are not counted.
+- `operator_hidden_tools` is the part of `hidden_tools` that
+  `{PREFIX}_TOOLS_ALLOW` / `{PREFIX}_TOOLS_DENY` excludes, as applied by
+  `apply_tool_visibility`. A denylisted name no tool carries does not
+  appear.
+
+The view is global: per-subject authorization does not narrow it.
+
+The domain adds its own blocks. `upstream_version` with `upstream_label`
+reports one upstream service; `extra_blocks` adds any number more, each a
+zero-argument callable, sync or async, under its own key:
+
+```python
+register_server_info_tool(
+    mcp,
+    server_name="example-mcp",
+    server_version=__version__,
+    upstream_version=catalogue_version,
+    upstream_label="catalogue",
+    extra_blocks={"sources": full_text_sources},
+)
+```
+
+A callable that returns a dict supplies the block as is; `None` becomes
+`{"version": null}` and any other value `{"version": "<str>"}`. One that
+raises becomes `{"error": "<message>"}`, with credentials in any URL
+removed, and the rest of the payload is still returned. `server_name`,
+`server_version`, `core_version`, `protocol` and `deployment` are reserved:
+using one as `upstream_label` or as an `extra_blocks` key, or reusing an
+active `upstream_label` as an `extra_blocks` key, raises `ValueError` at
+registration.
+
 ### Tool outcomes (`tool_boundary`)
 
 A tool call ends in one of four ways: it returns its result; the model has

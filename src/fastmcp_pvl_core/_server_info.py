@@ -1,8 +1,9 @@
 """Reusable ``get_server_info`` tool factory.
 
-Lets domain MCP servers register a single tool that reports both the
-wrapper's own version (``server_version``) and, optionally, the upstream
-service's version.  This is the one-call sanity check operators want when
+Lets domain MCP servers register a single tool that reports the wrapper's
+own version (``server_version``), what the deployment exposes
+(``deployment``) and, optionally, the upstream service's version and further
+domain blocks.  This is the one-call sanity check operators want when
 verifying that a fresh image is actually serving traffic — see issue #17
 for the motivating story (a ``docker pull`` without rebuild leaving an
 old image up).
@@ -16,10 +17,11 @@ from __future__ import annotations
 
 import inspect
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
 
 from ._connection import connection_identity
+from ._deployment import deployment_block
 from ._tool_boundary import tool_boundary
 from ._url import redact_urls_in_text
 
@@ -45,9 +47,80 @@ result, if a coroutine is returned) is interpreted per
 
 
 _RESERVED_KEYS = frozenset(
-    {"server_name", "server_version", "core_version", "protocol"}
+    {"server_name", "server_version", "core_version", "protocol", "deployment"}
 )
-"""Keys that ``upstream_label`` must not collide with."""
+"""Keys that ``upstream_label`` and ``extra_blocks`` must not collide with."""
+
+
+def _validate_block_keys(
+    upstream_label: str,
+    upstream_version: UpstreamProvider | None,
+    extra_blocks: Mapping[str, UpstreamProvider],
+) -> None:
+    """Refuse a domain block key that would overwrite another block.
+
+    Raises:
+        ValueError: ``upstream_label`` or an ``extra_blocks`` key is reserved,
+            or an ``extra_blocks`` key equals ``upstream_label`` while
+            ``upstream_version`` is set.
+    """
+    reserved = sorted(_RESERVED_KEYS)
+    if upstream_label in _RESERVED_KEYS:
+        raise ValueError(
+            f"upstream_label {upstream_label!r} conflicts with reserved "
+            f"payload keys {reserved}"
+        )
+    for key in extra_blocks:
+        if key in _RESERVED_KEYS:
+            raise ValueError(
+                f"extra_blocks key {key!r} conflicts with reserved "
+                f"payload keys {reserved}"
+            )
+        if upstream_version is not None and key == upstream_label:
+            raise ValueError(f"extra_blocks key {key!r} conflicts with upstream_label")
+
+
+async def _provider_block(provider: UpstreamProvider, key: str) -> dict[str, Any]:
+    """Call one domain provider and shape its result as a payload block.
+
+    A provider that raises becomes ``{"error": "<message>"}``, so one failing
+    lookup never fails the whole call.
+    """
+    try:
+        result: Any = provider()
+        if inspect.isawaitable(result):
+            result = await result
+    except Exception as exc:  # noqa: BLE001 — surface as structured error
+        # Redacted on both emit paths, and logged without exc_info: the
+        # rendered traceback would print the unredacted message again.
+        reason = redact_urls_in_text(str(exc))
+        logger.warning(
+            "server_info_upstream_lookup_failed block=%s error_type=%s error=%s",
+            key,
+            type(exc).__name__,
+            reason,
+        )
+        return {"error": reason}
+
+    if isinstance(result, dict):
+        return result
+    if result is None:
+        return {"version": None}
+    return {"version": str(result)}
+
+
+async def _deployment_or_error(mcp: FastMCP) -> dict[str, Any]:
+    """The ``deployment`` block, or ``{"error": ...}`` if it cannot be derived."""
+    try:
+        return await deployment_block(mcp)
+    except Exception as exc:  # noqa: BLE001 — the version report must survive
+        reason = redact_urls_in_text(str(exc))
+        logger.warning(
+            "server_info_deployment_failed error_type=%s error=%s",
+            type(exc).__name__,
+            reason,
+        )
+        return {"error": reason}
 
 
 def _protocol_block(ctx: Context) -> dict[str, Any]:
@@ -78,6 +151,7 @@ def register_server_info_tool(
     server_name: str,
     upstream_version: UpstreamProvider | None = None,
     upstream_label: str = "upstream",
+    extra_blocks: Mapping[str, UpstreamProvider] | None = None,
     tool_name: str = "get_server_info",
     description: str | None = None,
     title: str | None = None,
@@ -95,7 +169,14 @@ def register_server_info_tool(
             "version": "<revision of this connection>" | None,
             "client": {"name": "...", "version": "..."} | None
           },
-          "<upstream_label>": {"version": "..."}   # only when upstream_version set
+          "deployment": {
+            "read_only": true | false,
+            "hidden_tags": ["write", ...],
+            "hidden_tools": ["fetch_pdf", ...],
+            "operator_hidden_tools": ["fetch_pdf", ...]
+          },
+          "<upstream_label>": {"version": "..."},  # only when upstream_version set
+          "<extra key>": {...}                     # one per extra_blocks entry
         }
 
     ``protocol`` describes the connection the call arrived over.
@@ -108,10 +189,23 @@ def register_server_info_tool(
     did not identify itself; each of its two fields is ``None`` when that
     one was missing.
 
-    If the upstream lookup raises, the upstream block becomes
-    ``{"error": "<message>"}`` so the tool still returns the wrapper info
-    instead of failing the whole call. The message is the exception's, with
-    every URL's userinfo, query and fragment removed: an HTTP client's
+    ``deployment`` says what this deployment exposes, derived at call time
+    from the tools a client can see: the listing instruction and skill
+    gating read (:func:`~fastmcp_pvl_core.finalize_instructions`), so the
+    block and the served skills agree. ``read_only`` is true when every
+    visible tool declares ``readOnlyHint: true`` (a tool without annotations
+    counts as one that may write). ``hidden_tags`` lists the tags none of
+    whose tools is visible; ``hidden_tools`` the registered tools a client
+    cannot see; ``operator_hidden_tools`` the part of those the operator's
+    ``TOOLS_ALLOW`` / ``TOOLS_DENY`` excludes, as applied by
+    :func:`~fastmcp_pvl_core.apply_tool_visibility`. The view is global:
+    per-subject authorization does not narrow it. If it cannot be derived
+    the block is ``{"error": "<message>"}``.
+
+    If the upstream lookup or an ``extra_blocks`` provider raises, its block
+    becomes ``{"error": "<message>"}`` so the tool still returns the wrapper
+    info instead of failing the whole call. The message is the exception's,
+    with every URL's userinfo, query and fragment removed: an HTTP client's
     error quotes the request URL, and an operator's upstream URL may carry
     credentials.
 
@@ -128,10 +222,17 @@ def register_server_info_tool(
         upstream_label: Key under which the upstream block appears in the
             response.  Defaults to ``"upstream"``.  Must not collide with
             the reserved keys ``server_name``, ``server_version``,
-            ``core_version`` or ``protocol``; this is validated eagerly at registration
-            time, even when ``upstream_version`` is ``None``.  When no
-            provider is configured the label is otherwise unused — no
-            block keyed under it appears in the payload.
+            ``core_version``, ``protocol`` or ``deployment``; this is
+            validated eagerly at registration time, even when
+            ``upstream_version`` is ``None``.  When no provider is
+            configured the label is otherwise unused — no block keyed under
+            it appears in the payload.
+        extra_blocks: Domain hook — further payload blocks, one per key, in
+            mapping order after the upstream block. Each value is a
+            provider shaped and guarded exactly like ``upstream_version``.
+            Only the domain knows what else its deployment should report.
+            A key must not be reserved, nor equal ``upstream_label`` while
+            ``upstream_version`` is set.
         tool_name: Tool name to register.  Defaults to ``"get_server_info"``.
         description: Override for the tool description.  Defaults to a
             built-in description that mentions the wrapper name.  Pass
@@ -143,15 +244,16 @@ def register_server_info_tool(
             to register an empty title; only ``None`` triggers the default.
 
     Raises:
-        ValueError: If ``upstream_label`` collides with a reserved payload
-            key (``server_name``, ``server_version``, ``core_version``,
-            ``protocol``).
+        ValueError: If ``upstream_label`` or an ``extra_blocks`` key collides
+            with a reserved payload key (``server_name``, ``server_version``,
+            ``core_version``, ``protocol``, ``deployment``), or an
+            ``extra_blocks`` key equals ``upstream_label`` while
+            ``upstream_version`` is set.
     """
-    if upstream_label in _RESERVED_KEYS:
-        raise ValueError(
-            f"upstream_label {upstream_label!r} conflicts with reserved "
-            f"payload keys {sorted(_RESERVED_KEYS)}"
-        )
+    blocks = dict(extra_blocks or {})
+    _validate_block_keys(upstream_label, upstream_version, blocks)
+    if upstream_version is not None:
+        blocks = {upstream_label: upstream_version, **blocks}
 
     # Imported lazily so callers that never use this helper don't pay
     # for the mcp.types import.
@@ -165,9 +267,11 @@ def register_server_info_tool(
     default_description = (
         f"Report the version information of {server_name}; returns "
         "server_name, server_version, core_version, the MCP protocol revisions "
-        "supported and the revision and client of this connection, and, when "
-        "configured, the upstream service's version. Use it when asked which "
-        "version or build is running or which protocol revision is in use."
+        "supported and the revision and client of this connection, what this "
+        "deployment exposes (whether it is read-only, and which tags and tools "
+        "are hidden), and, when configured, the upstream service's version. "
+        "Use it when asked which version or build is running, which protocol "
+        "revision is in use, or why a tool is unavailable."
     )
 
     async def get_server_info() -> dict[str, Any]:
@@ -176,32 +280,10 @@ def register_server_info_tool(
             "server_version": server_version,
             "core_version": core_version,
             "protocol": _protocol_block(get_context()),
+            "deployment": await _deployment_or_error(mcp),
         }
-        if upstream_version is None:
-            return payload
-
-        try:
-            result: Any = upstream_version()
-            if inspect.isawaitable(result):
-                result = await result
-        except Exception as exc:  # noqa: BLE001 — surface as structured error
-            # Redacted on both emit paths, and logged without exc_info: the
-            # rendered traceback would print the unredacted message again.
-            reason = redact_urls_in_text(str(exc))
-            logger.warning(
-                "server_info_upstream_lookup_failed error_type=%s error=%s",
-                type(exc).__name__,
-                reason,
-            )
-            payload[upstream_label] = {"error": reason}
-            return payload
-
-        if isinstance(result, dict):
-            payload[upstream_label] = result
-        elif result is None:
-            payload[upstream_label] = {"version": None}
-        else:
-            payload[upstream_label] = {"version": str(result)}
+        for key, provider in blocks.items():
+            payload[key] = await _provider_block(provider, key)
         return payload
 
     # Make tracebacks and repr() reflect the registered tool name rather

@@ -30,6 +30,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import weakref
+from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from fastmcp.server.context import reset_transport, set_transport
@@ -39,10 +41,16 @@ from ._icons import _index_tools_by_name
 
 if TYPE_CHECKING:
     from fastmcp import FastMCP
+    from fastmcp.tools.base import Tool
 
     from ._config import ServerConfig
 
 logger = logging.getLogger(__name__)
+
+_operator_rules: weakref.WeakKeyDictionary[
+    FastMCP, tuple[frozenset[str], frozenset[str]]
+] = weakref.WeakKeyDictionary()
+"""The ``(allow, deny)`` names :func:`apply_tool_visibility` applied, per server."""
 
 
 def _reject_both_lists(config: ServerConfig) -> None:
@@ -90,6 +98,7 @@ def apply_tool_visibility(mcp: FastMCP, config: ServerConfig) -> None:
     _reject_both_lists(config)
     allow = config.tools_allow
     deny = config.tools_deny
+    _operator_rules[mcp] = (frozenset(allow), frozenset(deny))
     if allow:
         mcp.disable(components={"tool"})
         mcp.enable(names=set(allow), components={"tool"})
@@ -149,14 +158,38 @@ def registered_tool_names(mcp: FastMCP) -> frozenset[str]:
     return frozenset(_index_tools_by_name(mcp))
 
 
-async def _list_effective_tools(mcp: FastMCP) -> frozenset[str]:
-    """List the global stdio tool surface without request middleware or auth."""
+def operator_hidden_tools(mcp: FastMCP, hidden: frozenset[str]) -> frozenset[str]:
+    """The names in *hidden* that the operator's allow- or denylist excludes.
+
+    *hidden* is the set of registered tools a client cannot see; the result
+    is the part of it :func:`apply_tool_visibility` accounts for. A tool the
+    allowlist leaves out counts even when a tag rule hides it too, since the
+    allowlist alone would hide it. Empty when ``apply_tool_visibility`` was
+    never called on *mcp* or applied neither list.
+    """
+    allow, deny = _operator_rules.get(mcp, (frozenset(), frozenset()))
+    if allow:
+        return hidden - allow
+    return hidden & deny
+
+
+async def list_visible_tools(mcp: FastMCP) -> Sequence[Tool]:
+    """List the global stdio tool surface without request middleware or auth.
+
+    The one listing both :func:`effective_tool_names` (instruction and skill
+    gating) and ``get_server_info``'s ``deployment`` block read, so the two
+    agree on what a client can see.
+    """
     transport_token = set_transport("stdio")
     try:
-        tools = await mcp.list_tools(run_middleware=False)
+        return await mcp.list_tools(run_middleware=False)
     finally:
         reset_transport(transport_token)
-    return frozenset(tool.name for tool in tools)
+
+
+async def _list_effective_tools(mcp: FastMCP) -> frozenset[str]:
+    """Names of the tools :func:`list_visible_tools` returns."""
+    return frozenset(tool.name for tool in await list_visible_tools(mcp))
 
 
 def _list_effective_tools_in_new_loop(mcp: FastMCP) -> frozenset[str]:
