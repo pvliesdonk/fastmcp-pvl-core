@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING
 
 from ._env import env
 from ._errors import ConfigurationError
-from ._visibility import _drop_reason, effective_tool_names, registered_tool_names
+from ._visibility import effective_tool_names, registered_tool_names
 
 if TYPE_CHECKING:
     from fastmcp import FastMCP
@@ -72,6 +72,25 @@ class _Snippet:
 def utf16_code_units(text: str) -> int:
     """Return JavaScript-compatible UTF-16 code units for *text*."""
     return len(text.encode("utf-16-le", errors="surrogatepass")) // 2
+
+
+def _drop_reason(missing: frozenset[str], registered: frozenset[str]) -> str:
+    """Explain why the non-empty *missing* tool names are not exposed.
+
+    The two cases call for different action and are not otherwise
+    distinguishable from the log: a registered name was hidden by the
+    operator's ``TOOLS_ALLOW`` / ``TOOLS_DENY``, while an unregistered one is
+    either a tool this instance's configuration did not register — the case
+    ``requires_tools=`` exists for — or a rename or typo in that declaration.
+    """
+    hidden = sorted(missing & registered)
+    absent = sorted(missing - registered)
+    parts = []
+    if hidden:
+        parts.append("hidden by the operator visibility rule: " + ", ".join(hidden))
+    if absent:
+        parts.append("not registered on this server: " + ", ".join(absent))
+    return "; ".join(parts)
 
 
 def _identity_error(count: int) -> str:
@@ -413,10 +432,11 @@ def finalize_instructions(
     are separately out of scope because one static instruction string cannot
     vary by request.
 
-    If ``{P}_INSTRUCTIONS`` is set (non-whitespace), the numbered steps below
-    are skipped entirely and its value is used verbatim — no identity
-    requirement, no pruning. The numbered list describes the non-legacy path.
-    Skill gating (step 7) runs on both paths.
+    If ``{P}_INSTRUCTIONS`` is set (non-whitespace), its value is used
+    verbatim — no identity requirement, no pruning — and the numbered steps
+    below describe the non-legacy path, except that on the legacy path step 2
+    still runs when skills are registered, step 7 still serves them, and
+    step 8 always runs.
 
     Order of operations:
 

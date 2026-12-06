@@ -253,9 +253,12 @@ does not truncate instructions or fail startup. Use `utf16_code_units`,
 `register_skills(mcp, root)` serves agent skills (SEP-2640) from a directory
 of skill folders, so a client that supports skills over MCP loads them
 alongside the server's tools. Call it during server construction, before
-`finalize_instructions`.
+`finalize_instructions`. Nothing is served until `finalize_instructions` runs,
+so a server that never finalizes serves no skills.
 
 ```python
+from pathlib import Path
+
 from fastmcp_pvl_core import register_skills
 
 register_skills(mcp, Path(__file__).parent / "skills")
@@ -266,7 +269,9 @@ top-level folder under `root` that holds a `SKILL.md` is one skill; the folder
 name must equal the skill's `name`. Hidden folders and entries without a
 `SKILL.md` are ignored, nested folders are not read, and a missing `root`
 registers nothing. Calling it again with another root adds to the first, and a
-repeated skill name raises `ConfigurationError`, as does an invalid folder.
+repeated skill name raises `ConfigurationError`, as does an invalid folder,
+including a skill folder that is, or contains, a symlink (FastMCP's
+`Skill.from_directory` rejects symlinks).
 Calling it after `finalize_instructions` raises `RuntimeError`. Every file in a
 skill folder is served; Claude Code limits a served skill to 100 KB per text
 file and 400 KB in total.
@@ -274,7 +279,10 @@ file and 400 KB in total.
 A skill that names tools in its `SKILL.md` frontmatter is served only while
 those tools exist. Declare them under `metadata` as one string of
 whitespace-separated tool names; the Agent Skills specification types
-`metadata` values as strings, so a YAML list is rejected:
+`metadata` values as strings, so a YAML list is rejected. A declaration
+anywhere else (a top-level `requires-tools` or `requires_tools`, or an
+underscored key under `metadata`) would be ignored and the skill always
+served, so it raises `ConfigurationError`:
 
 ```yaml
 ---
@@ -291,9 +299,11 @@ tool must be registered and survive tag visibility and the operator's
 `requires-tools` is always served. The check runs once, at
 `finalize_instructions`, on both the generated and the deprecated
 `{PREFIX}_INSTRUCTIONS` path, so register tools and apply visibility first.
-Each skill left out logs `skill_hidden name=%s operator_hidden=%s
-not_registered=%s` at `DEBUG`, naming the required tools the operator hid and
-the ones never registered. When no skill is left, pvl-core adds no skills
+Per-subject authorization does not hide skills: gating uses the static finalize
+view of the tools, as instruction snippets do. Each skill left out logs
+`skill_hidden name=%s hidden=%s not_registered=%s` at `DEBUG`, naming the
+required tools hidden by tag visibility or `TOOLS_ALLOW` / `TOOLS_DENY` and the
+ones never registered. When no skill is left, pvl-core adds no skills
 provider and the server advertises no `io.modelcontextprotocol/skills`
 extension.
 

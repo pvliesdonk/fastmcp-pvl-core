@@ -191,22 +191,3 @@ def effective_tool_names(mcp: FastMCP, config: ServerConfig) -> frozenset[str]:
         "instruction finalization requires synchronous server construction; "
         "call finalize_instructions before entering an event loop"
     )
-
-
-def _drop_reason(missing: frozenset[str], registered: frozenset[str]) -> str:
-    """Explain why the non-empty *missing* tool names are not exposed.
-
-    The two cases call for different action and are not otherwise
-    distinguishable from the log: a registered name was hidden by the
-    operator's ``TOOLS_ALLOW`` / ``TOOLS_DENY``, while an unregistered one is
-    either a tool this instance's configuration did not register — the case
-    ``requires_tools=`` exists for — or a rename or typo in that declaration.
-    """
-    hidden = sorted(missing & registered)
-    absent = sorted(missing - registered)
-    parts = []
-    if hidden:
-        parts.append("hidden by the operator visibility rule: " + ", ".join(hidden))
-    if absent:
-        parts.append("not registered on this server: " + ", ".join(absent))
-    return "; ".join(parts)

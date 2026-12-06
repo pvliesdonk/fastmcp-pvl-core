@@ -84,6 +84,25 @@ def test_requires_tools_empty_is_rejected(tmp_path: Path) -> None:
         register_skills(FastMCP("t"), tmp_path)
 
 
+@pytest.mark.parametrize(
+    "frontmatter",
+    [
+        'requires-tools: "a b"',
+        'requires_tools: "a b"',
+        'metadata:\n  requires_tools: "a b"',
+    ],
+    ids=["top-level-hyphen", "top-level-underscore", "metadata-underscore"],
+)
+def test_misplaced_requires_tools_is_rejected(tmp_path: Path, frontmatter: str) -> None:
+    folder = tmp_path / "guide"
+    folder.mkdir()
+    (folder / "SKILL.md").write_text(
+        f"---\nname: guide\ndescription: A test skill.\n{frontmatter}\n---\n\nBody.\n"
+    )
+    with pytest.raises(ConfigurationError, match=r"guide.*metadata.*requires-tools"):
+        register_skills(FastMCP("t"), tmp_path)
+
+
 def test_invalid_folder_raises_configuration_error(tmp_path: Path) -> None:
     folder = _write_skill(tmp_path, "guide")
     text = (folder / "SKILL.md").read_text().replace("name: guide", "name: other")
@@ -192,8 +211,7 @@ def test_operator_deny_hides_skill(
         mcp = _probe(tmp_path, config=ServerConfig(tools_deny=("a",)))
     assert _served(mcp) == ["free"]
     assert any(
-        "skill_hidden name=needs-a operator_hidden=a not_registered=none"
-        in r.getMessage()
+        "skill_hidden name=needs-a hidden=a not_registered=none" in r.getMessage()
         for r in caplog.records
     )
 
@@ -205,8 +223,7 @@ def test_unregistered_tool_hides_skill_and_logs_reason(
         mcp = _probe(tmp_path, extra="zz")
     assert "needs-zz" not in _served(mcp)
     assert any(
-        "skill_hidden name=needs-zz operator_hidden=none not_registered=zz"
-        in r.getMessage()
+        "skill_hidden name=needs-zz hidden=none not_registered=zz" in r.getMessage()
         for r in caplog.records
     )
 

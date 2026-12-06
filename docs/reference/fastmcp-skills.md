@@ -6,11 +6,11 @@ subject_version: "FastMCP 4.2.0, 4.2.1, 4.2.2 and 4.2.7 (fastmcp-slim); Agent Sk
 valid_for: "FastMCP 4.x; Claude Code v2.1.331 and later"
 generated:
   by: process:researching-references
-  at: 2026-12-06T15:20:00+01:00
+  at: 2026-12-06
 stale_after: 2027-06-06T00:00:00+00:00
 verified:
   - by: process:researching-references-refute
-    at: 2026-12-06T15:25:00+01:00
+    at: 2026-12-06
 status: stable
 sources:
   - id: fastmcp-slim-4.2.7
@@ -64,8 +64,11 @@ Read by `_skills.py` (`register_skills`) and the skill gating in
   [pins: tests/test_skills.py::test_visible_skill_advertises_extension]
 - `SkillsExtension._validate_configuration` raises "does not yet support
   transformed providers" for a skills provider that carries its own
-  transforms, and requires each provider to be registered on the server.
-  [source: fastmcp-slim-4.2.7]
+  transforms, and requires each provider to be registered on the server, but
+  only when providers are passed explicitly (`providers=`). The
+  auto-registered extension that pvl-core relies on skips a transformed
+  provider silently in `_candidate_sources`, so such a skill goes unserved
+  without an error. [source: fastmcp-slim-4.2.7]
 - The skill's resources carry no tags; nothing under `fastmcp/skills/` sets
   `tags`, so a tag-based `mcp.disable(tags=...)` never hides a skill. pvl-core
   therefore gates skills itself by their required tools.
