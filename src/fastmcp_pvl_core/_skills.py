@@ -6,7 +6,11 @@ its ``SKILL.md`` ``metadata`` as ``requires-tools: tool_a tool_b``.
 Nothing is served here: gating on the tools a server actually exposes
 happens at :func:`~fastmcp_pvl_core._instructions.finalize_instructions`.
 Only top-level folders under the root are read; nested skill folders are
-not served.
+not served. A skill whose required tools are not all exposed is not served,
+and with no visible skill the server advertises no skills extension.
+
+How FastMCP serves skills, what it refuses, and Claude's limits on a served
+skill: ``docs/reference/fastmcp-skills.md``.
 
 Intra-package imports stay relative so a fold-in is a directory rename.
 """
@@ -83,6 +87,13 @@ def register_skills(mcp: FastMCP, root: str | os.PathLike[str]) -> None:
     *root* registers nothing. May be called more than once with different
     roots. Config: *root* is a domain hook (only the server knows where
     its skills live).
+
+    A skill is served only when every tool in its ``metadata`` key
+    ``requires-tools`` (one string of whitespace-separated names, as the
+    Agent Skills specification types ``metadata`` values) is exposed after
+    tag visibility and ``TOOLS_ALLOW`` / ``TOOLS_DENY``; a skill without the
+    key is always served. The check runs at ``finalize_instructions``. With
+    no visible skill, no skills extension is advertised.
 
     Args:
         mcp: The server to record the skills on.

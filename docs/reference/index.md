@@ -49,3 +49,7 @@ major bump makes every FastMCP reference stale regardless of its date.
   client's name and version per request, on a handshake-era connection and
   on a `2026-07-28` one, and which revisions the SDK serves. Read by
   `_connection.py`. Valid for MCP 2026-07-28 / FastMCP 4.x / mcp 2.x.
+- [FastMCP served skills (SEP-2640) and Claude's limits on them](fastmcp-skills.md)
+  — which FastMCP release serves skill folders, what its skills extension
+  accepts, what a SKILL.md may carry, and what Claude Code does with a served
+  skill. Read by `_skills.py` and `_instructions.py`. Valid for FastMCP 4.x.

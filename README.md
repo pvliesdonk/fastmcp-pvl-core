@@ -248,6 +248,60 @@ does not truncate instructions or fail startup. Use `utf16_code_units`,
 `GENERATED_INSTRUCTIONS_TARGET_UTF16`, and
 `CLAUDE_CODE_INSTRUCTIONS_LIMIT_UTF16` to enforce the same profile in tests.
 
+### Agent skills served over MCP
+
+`register_skills(mcp, root)` serves agent skills (SEP-2640) from a directory
+of skill folders, so a client that supports skills over MCP loads them
+alongside the server's tools. Call it during server construction, before
+`finalize_instructions`.
+
+```python
+from fastmcp_pvl_core import register_skills
+
+register_skills(mcp, Path(__file__).parent / "skills")
+```
+
+`root` is a domain hook: only the server knows where its skills live. Each
+top-level folder under `root` that holds a `SKILL.md` is one skill; the folder
+name must equal the skill's `name`. Hidden folders and entries without a
+`SKILL.md` are ignored, nested folders are not read, and a missing `root`
+registers nothing. Calling it again with another root adds to the first, and a
+repeated skill name raises `ConfigurationError`, as does an invalid folder.
+Calling it after `finalize_instructions` raises `RuntimeError`. Every file in a
+skill folder is served; Claude Code limits a served skill to 100 KB per text
+file and 400 KB in total.
+
+A skill that names tools in its `SKILL.md` frontmatter is served only while
+those tools exist. Declare them under `metadata` as one string of
+whitespace-separated tool names; the Agent Skills specification types
+`metadata` values as strings, so a YAML list is rejected:
+
+```yaml
+---
+name: triage-notes
+description: Triage the inbox with the note tools.
+metadata:
+  requires-tools: search read write
+---
+```
+
+A skill is served only when every tool it names is exposed to clients: the
+tool must be registered and survive tag visibility and the operator's
+`{PREFIX}_TOOLS_ALLOW` / `{PREFIX}_TOOLS_DENY`. A skill without
+`requires-tools` is always served. The check runs once, at
+`finalize_instructions`, on both the generated and the deprecated
+`{PREFIX}_INSTRUCTIONS` path, so register tools and apply visibility first.
+Each skill left out logs `skill_hidden name=%s operator_hidden=%s
+not_registered=%s` at `DEBUG`, naming the required tools the operator hid and
+the ones never registered. When no skill is left, pvl-core adds no skills
+provider and the server advertises no `io.modelcontextprotocol/skills`
+extension.
+
+Skills over MCP is a public beta in Claude Code v2.1.331 and later, and is off
+by default for Team and Enterprise organisations. It needs FastMCP 4.2.2 or
+later, which pvl-core's dependency floor requires. See
+[`docs/reference/fastmcp-skills.md`](docs/reference/fastmcp-skills.md).
+
 ### Tool visibility (operator allow-/denylist)
 
 Every exposed tool costs context in the connecting MCP client, so operators
