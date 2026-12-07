@@ -108,7 +108,7 @@ from ._transfer import (
     fetch_url,
     register_transfer_routes,
 )
-from ._visibility import apply_tool_visibility
+from ._visibility import apply_tool_visibility, list_visible_tools
 
 __version__ = "10.4.0"  # PSR overrides at build time
 
@@ -185,6 +185,7 @@ __all__ = [
     "get_subject",
     "instructions_for",
     "is_tool_boundary",
+    "list_visible_tools",
     "load_acl",
     "make_acl_check",
     "make_claims_check",
