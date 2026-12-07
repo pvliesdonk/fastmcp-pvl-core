@@ -145,3 +145,41 @@ async def test_failure_becomes_an_error_block(
         "server_info_deployment_failed error_type=RuntimeError "
         "error=enumeration changed at https://host/x"
     ]
+
+
+def test_list_visible_tools_is_public() -> None:
+    import fastmcp_pvl_core
+    from fastmcp_pvl_core._visibility import list_visible_tools
+
+    assert fastmcp_pvl_core.__all__.count("list_visible_tools") == 1
+    assert fastmcp_pvl_core.list_visible_tools is list_visible_tools
+
+
+async def test_extra_block_built_on_list_visible_tools_matches_deployment() -> None:
+    from fastmcp_pvl_core import list_visible_tools
+
+    mcp = FastMCP("t")
+
+    @mcp.tool(tags={"write"}, annotations={"read_only_hint": False})
+    def fetch() -> str:
+        return "f"
+
+    @mcp.tool(annotations={"read_only_hint": True})
+    def search() -> str:
+        return "s"
+
+    async def visible() -> dict[str, list[str]]:
+        return {"names": sorted(t.name for t in await list_visible_tools(mcp))}
+
+    register_server_info_tool(
+        mcp,
+        server_version="1.0.0",
+        server_name="probe",
+        extra_blocks={"visible": visible},
+    )
+    mcp.disable(tags={"write"})
+    result = await mcp.call_tool("get_server_info", {})
+    assert result.structured_content is not None
+    payload = result.structured_content
+    assert payload["visible"] == {"names": ["get_server_info", "search"]}
+    assert payload["deployment"]["hidden_tools"] == ["fetch"]

@@ -406,6 +406,21 @@ using one as `upstream_label` or as an `extra_blocks` key, or reusing an
 active `upstream_label` as an `extra_blocks` key, raises `ValueError` at
 registration.
 
+A block that reports on tool availability reads `list_visible_tools(mcp)`,
+the listing `deployment` is derived from, rather than listing the tools
+itself; the two blocks then cannot disagree. It returns the visible tools
+with their names, tags and annotations, and must be awaited from a running
+event loop, which a provider called by `get_server_info` has:
+
+```python
+from fastmcp_pvl_core import list_visible_tools
+
+
+async def full_text_sources() -> dict[str, list[str]]:
+    visible = {tool.name for tool in await list_visible_tools(mcp)}
+    return {"full_text": sorted(SOURCES_BY_TOOL.keys() & visible)}
+```
+
 ### Tool outcomes (`tool_boundary`)
 
 A tool call ends in one of four ways: it returns its result; the model has

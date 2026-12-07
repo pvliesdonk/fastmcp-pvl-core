@@ -232,7 +232,9 @@ def register_server_info_tool(
             provider shaped and guarded exactly like ``upstream_version``.
             Only the domain knows what else its deployment should report.
             A key must not be reserved, nor equal ``upstream_label`` while
-            ``upstream_version`` is set.
+            ``upstream_version`` is set. A provider that reports on tool
+            availability reads :func:`~fastmcp_pvl_core.list_visible_tools`,
+            the listing ``deployment`` is derived from.
         tool_name: Tool name to register.  Defaults to ``"get_server_info"``.
         description: Override for the tool description.  Defaults to a
             built-in description that mentions the wrapper name.  Pass

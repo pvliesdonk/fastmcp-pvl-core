@@ -174,11 +174,24 @@ def operator_hidden_tools(mcp: FastMCP, hidden: frozenset[str]) -> frozenset[str
 
 
 async def list_visible_tools(mcp: FastMCP) -> Sequence[Tool]:
-    """List the global stdio tool surface without request middleware or auth.
+    """List the tools a client can see on *mcp*, as pvl-core counts them.
 
-    The one listing both :func:`effective_tool_names` (instruction and skill
-    gating) and ``get_server_info``'s ``deployment`` block read, so the two
-    agree on what a client can see.
+    The one listing instruction and skill gating
+    (:func:`~fastmcp_pvl_core.finalize_instructions`) and
+    ``get_server_info``'s ``deployment`` block read. An ``extra_blocks``
+    provider that reports on tool availability reads it too, so its block
+    cannot drift from ``deployment``.
+
+    The view is global: tag visibility and ``TOOLS_ALLOW`` / ``TOOLS_DENY``
+    apply, while request middleware and per-subject authorization do not.
+    Call it from a running event loop; during synchronous server
+    construction, instruction finalization lists the same set itself.
+
+    Args:
+        mcp: The server whose tools to list.
+
+    Returns:
+        The visible tools, each with its name, tags and annotations.
     """
     transport_token = set_transport("stdio")
     try:
