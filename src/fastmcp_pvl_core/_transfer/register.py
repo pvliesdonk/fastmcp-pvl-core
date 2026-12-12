@@ -384,7 +384,7 @@ def register_transfer_routes(
     async def create_download_link(
         ref: str, ttl_s: float | None = None
     ) -> dict[str, Any]:
-        """Create a download URL for a file; returns url and expires_in_s.
+        """Create a download URL for a file and return `url` and `expires_in_s`.
 
         Use it to hand a file to the user or another program instead of
         returning its bytes in a tool result.
@@ -414,7 +414,7 @@ def register_transfer_routes(
     async def create_upload_link(
         ref: str, ttl_s: float | None = None
     ) -> dict[str, Any]:
-        """Create an upload URL for a file; returns url and expires_in_s.
+        """Create an upload URL for a file and return `url` and `expires_in_s`.
 
         Use it to receive a file's bytes instead of passing them as a tool
         argument.
