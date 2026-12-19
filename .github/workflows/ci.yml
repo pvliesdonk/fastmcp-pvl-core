@@ -66,7 +66,7 @@ jobs:
         with:
           name: coverage-report
       - name: SonarQube Cloud scan
-        uses: SonarSource/sonarqube-scan-action@e805d875275f728fac1885b413934be6d7c63f65  # v8
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079  # v9
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
