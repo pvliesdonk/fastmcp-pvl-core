@@ -5,8 +5,8 @@ resolution-markers = [
     "python_full_version >= '3.15' and platform_python_implementation != 'PyPy'",
     "python_full_version >= '3.15' and platform_python_implementation == 'PyPy'",
     "python_full_version == '3.14.*' and sys_platform == 'emscripten'",
-    "python_full_version == '3.14.*' and sys_platform != 'emscripten'",
     "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform == 'emscripten'",
+    "python_full_version == '3.14.*' and sys_platform != 'emscripten'",
     "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform != 'emscripten'",
     "python_full_version < '3.12'",
 ]
@@ -2963,8 +2963,8 @@ resolution-markers = [
     "python_full_version >= '3.15' and platform_python_implementation != 'PyPy'",
     "python_full_version >= '3.15' and platform_python_implementation == 'PyPy'",
     "python_full_version == '3.14.*' and sys_platform == 'emscripten'",
-    "python_full_version == '3.14.*' and sys_platform != 'emscripten'",
     "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform == 'emscripten'",
+    "python_full_version == '3.14.*' and sys_platform != 'emscripten'",
     "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform != 'emscripten'",
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/df/04/a77c9b884034402146cfca306ee4d350f2d42551f21a4b8a31a51755f740/rpds_py-2026.12.2.tar.gz", hash = "sha256:25ef24f80492d603a231817ccbbb31c89807cc871b4cc092f326eb16d2682f81", size = 75924, upload-time = "2026-12-24T20:38:42.023Z" }
@@ -3154,7 +3154,7 @@ wheels = [
 
 [[package]]
 name = "typer"
-version = "0.34.0"
+version = "0.35.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "annotated-doc" },
@@ -3164,21 +3164,21 @@ dependencies = [
     { name = "shellingham" },
     { name = "typing-extensions", marker = "python_full_version < '3.13'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/f3/46/5ead6e38b6db53bc6624babc33d599a1823e2f8176bc65bac179a91d0130/typer-0.34.0.tar.gz", hash = "sha256:61cb083a192423e053bdf341f0d52b65112bf057681fffec5874fc4a301d19b9", size = 218644, upload-time = "2026-12-30T18:08:26.943Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/0e/4e/d076a521b10ef43deaaeb1ad9a8e43e426bfe5d1afe7d9034d2803ee647d/typer-0.35.0.tar.gz", hash = "sha256:05d30e1894cb77b5df7f29c62daa427e9135d4e926e836eac1a50fca8cb915d1", size = 221285, upload-time = "2026-12-31T00:30:48.136Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f9/aa/b6e0a8ca043ccafae2ec246d2dcc792c841ebfd3d724ce405cce590f232e/typer-0.34.0-py3-none-any.whl", hash = "sha256:68f2838437a9b34d51124d1959c34980bb04f7bd572741a870f400cf57437188", size = 126141, upload-time = "2026-12-30T18:08:25.691Z" },
+    { url = "https://files.pythonhosted.org/packages/44/b5/7049c6c34a47875a6d5860ed395a4750f1ca8bbacb9b95b9eb1cc184e236/typer-0.35.0-py3-none-any.whl", hash = "sha256:4c7dfb45d9c21c77873d92bbe2f43d0f13d32a5ecfe4c4ba9fa54c287ecd640e", size = 127352, upload-time = "2026-12-31T00:30:46.599Z" },
 ]
 
 [[package]]
 name = "types-aiobotocore-dynamodb"
-version = "3.10.0"
+version = "3.11.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "typing-extensions", marker = "python_full_version < '3.12'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c8/1f/cb920a1f168ad2f4315902c5992c7becac3a8779fe1699202dfce3713879/types_aiobotocore_dynamodb-3.10.0.tar.gz", hash = "sha256:ef8dbd5dc3e10a817d30b661ec02b91405a9443577f4f0a0ff839c6113e6f016", size = 50959, upload-time = "2026-10-24T03:47:01.912Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/6f/e5/aa44feb52af65aed102e722a2c34d10b56d883fc0ad7a17108d673600492/types_aiobotocore_dynamodb-3.11.0.tar.gz", hash = "sha256:2db21b0aba35ab852b284618adf0f306c5110a11925dcaf972814ed5976784a6", size = 53301, upload-time = "2026-12-31T05:28:38.706Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f8/9f/420395adddb497281f8f2713e966455362972bd48003b9394d0a63e93588/types_aiobotocore_dynamodb-3.10.0-py3-none-any.whl", hash = "sha256:ce93186b0c5f58c4bf41cc2705d1f7da8a10a6e2626d5aaa271778e5a8f304dd", size = 61877, upload-time = "2026-10-24T03:46:59.796Z" },
+    { url = "https://files.pythonhosted.org/packages/5b/f2/46540aa55d8a5e988d60fc098cf32f2334f54a1d968bf2cdd3f66e28da76/types_aiobotocore_dynamodb-3.11.0-py3-none-any.whl", hash = "sha256:b132aabedd2e790aa83bc525f0600b1462af3ee0ea3988e7dd1f569f55d42cc2", size = 64768, upload-time = "2026-12-31T05:28:37.793Z" },
 ]
 
 [[package]]
